@@ -23,7 +23,6 @@ initialize "$@"
 if [ "$needs_subdir" = 1 ]; then
     add_subdir environment
     add_subdir plasma-env
-    add_subdir fcitx5
     add_subdir konsole
     add_subdir xdg-user-dirs
 fi
