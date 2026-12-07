@@ -3,11 +3,16 @@
 # Write (or check) the KDE Plasma 6 settings with kwriteconfig6 / kreadconfig6.
 # yyc-mba is the reference machine.
 #
-# Usage: kde-settings.sh check|apply [settings|shortcuts|all]
+# Usage: kde-settings.sh [options] check|apply [settings|shortcuts|all]
 #
 #   check: read-only. Print every key that differs from what is listed here.
 #          Exits with 1 if anything differs.
 #   apply: write the keys.
+#
+# Options:
+#   --profile=desktop  (default) lock the screen after 40 minutes.
+#   --profile=vm       no screen locking; the host's lock screen covers the VM.
+#   --lock-timeout=MIN override the profile's lock timeout; 0 turns auto lock off.
 #
 # `settings` can be applied at any time; running programs are notified
 # (`--notify`) and KWin is told to reconfigure.
@@ -17,9 +22,30 @@
 # and writes the file back, which would undo the changes.
 
 usage() {
-    echo "Usage: $0 check|apply [settings|shortcuts|all]" >&2
+    echo "Usage: $0 [--profile=desktop|vm] [--lock-timeout=MIN] check|apply [settings|shortcuts|all]" >&2
     exit 2
 }
+
+profile=desktop
+lock_timeout=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --profile=*) profile=${1#*=} ;;
+        --lock-timeout=*) lock_timeout=${1#*=} ;;
+        --) shift; break ;;
+        -*) usage ;;
+        *) break ;;
+    esac
+    shift
+done
+case "$profile" in
+    desktop) : "${lock_timeout:=40}" ;;
+    vm) : "${lock_timeout:=0}" ;;
+    *) usage ;;
+esac
+case "$lock_timeout" in
+    ''|*[!0-9]*) usage ;;
+esac
 
 mode=$1
 what=${2:-all}
@@ -32,7 +58,6 @@ case "$what" in
     *) usage ;;
 esac
 
-host=$(uname -n)
 T=$(printf '\t')
 unset_value='<unset>'
 ndiff=0
@@ -176,15 +201,13 @@ settings() {
     kset kxkbrc ResetOldOptions true Layout
 
     ## Screen locking
-    case "$host" in
-        farfield-mbp-vm)
-            # The host's lock screen covers the VM
-            kset kscreenlockerrc Autolock false Daemon
-            ;;
-        *)
-            kset kscreenlockerrc Timeout 40 Daemon
-            ;;
-    esac
+    if [ "$lock_timeout" = 0 ]; then
+        kset kscreenlockerrc Autolock false Daemon
+    else
+        # Auto lock is on by default
+        kdel kscreenlockerrc Autolock Daemon
+        kset kscreenlockerrc Timeout "$lock_timeout" Daemon
+    fi
 
     ## Session and misc
     kset ksmserverrc loginMode emptySession General
