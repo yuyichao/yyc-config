@@ -161,6 +161,34 @@ kdesktop() {
     kset "$f" X-KDE-GlobalAccel-CommandShortcut true 'Desktop Entry'
 }
 
+# kservice name.desktop name exec icon
+# A minimal copy of a non-KDE application's .desktop file in
+# ~/.local/share/kglobalaccel/, which only kglobalaccel reads (the menu and
+# launcher don't). Upgrading the package briefly removes its file in
+# /usr/share/applications, and kglobalaccel would then drop the app's
+# shortcut from the running session.
+kservice() {
+    f="${XDG_DATA_HOME:-$HOME/.local/share}/kglobalaccel/$1"
+    if [ "$mode" = apply ]; then
+        mkdir -p "${f%/*}"
+    fi
+    kset "$f" Type Application 'Desktop Entry'
+    kset "$f" Name "$2" 'Desktop Entry'
+    kset "$f" Exec "$3" 'Desktop Entry'
+    kset "$f" Icon "$4" 'Desktop Entry'
+}
+
+# kremove path
+kremove() {
+    [ -e "$1" ] || return 0
+    if [ "$mode" = apply ]; then
+        rm -f -- "$1"
+        return
+    fi
+    ndiff=$((ndiff + 1))
+    printf '%s\n    want: removed\n' "$1"
+}
+
 settings() {
     ## Workspace: 8 desktops in 2 rows, wrapping around
     kset kwinrc Number 8 Desktops
@@ -293,7 +321,9 @@ shortcuts() {
     kshortcut mediacontrol previousmedia 'Media Previous' 'Media Previous' 'Media playback previous'
 
     ## Applications
+    kservice emacs.desktop Emacs 'emacs %F' emacs
     kcommand emacs.desktop _launch Meta+E
+    kservice firefox.desktop Firefox '/usr/lib/firefox/firefox %u' firefox
     kcommand firefox.desktop _launch Meta+C
     kcommand org.kde.dolphin.desktop _launch Meta+D
     kcommand org.kde.konsole.desktop NewWindow Meta+Return
@@ -319,6 +349,7 @@ shortcuts() {
         kdel kglobalshortcutsrc "$k" Clementine
     done
     kdel kglobalshortcutsrc _launch services '{188ea128-42e4-40be-af3a-a0625fd76261}.desktop'
+    kremove "${XDG_DATA_HOME:-$HOME/.local/share}/kglobalaccel/{188ea128-42e4-40be-af3a-a0625fd76261}.desktop"
 }
 
 if [ "$mode" = apply ] && [ "$what" != settings ] && pgrep -u "$(id -u)" -x kwin_wayland > /dev/null; then
