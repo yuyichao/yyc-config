@@ -246,6 +246,8 @@ settings() {
     kset kaccessrc SystemBell false Bell
     # Profile installed by konsole/install.sh
     kset konsolerc DefaultProfile Shell.profile 'Desktop Entry'
+    # Share ~/Share into KRDC's RDP sessions
+    kset krdcrc ShareMedia "$HOME/Share" RDP
 }
 
 shortcuts() {
