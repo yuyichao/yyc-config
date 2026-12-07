@@ -10,9 +10,13 @@
 #   apply: write the keys.
 #
 # Options:
-#   --profile=desktop  (default) lock the screen after 40 minutes.
+#   --profile=desktop  lock the screen after 40 minutes (`default` is the same).
 #   --profile=vm       no screen locking; the host's lock screen covers the VM.
 #   --lock-timeout=MIN override the profile's lock timeout; 0 turns auto lock off.
+#
+# `apply` saves the options in build/kde-settings (next to install.sh's state),
+# and later runs without options use the saved ones. Without saved options, the
+# profile follows install.sh's (build/profile: `vm` -> vm), else desktop.
 #
 # `settings` can be applied at any time; running programs are notified
 # (`--notify`) and KWin is told to reconfigure.
@@ -26,7 +30,7 @@ usage() {
     exit 2
 }
 
-profile=desktop
+profile=
 lock_timeout=
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -38,8 +42,35 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-case "$profile" in
-    desktop) : "${lock_timeout:=40}" ;;
+
+# Saved options. Only when run as a file from the repo (not e.g. `sh -s`).
+state_file=
+saved_profile=
+saved_lock_timeout=
+saved_from=
+if [ -f "$0" ]; then
+    build_dir="$(cd "$(dirname "$0")/.." && pwd)/build"
+    state_file="$build_dir/kde-settings"
+    if [ -f "$state_file" ]; then
+        saved_profile=$(sed -n 's/^profile=//p' "$state_file")
+        saved_lock_timeout=$(sed -n 's/^lock_timeout=//p' "$state_file")
+        saved_from="saved in build/kde-settings"
+    elif [ "$(cat "$build_dir/profile" 2>/dev/null)" = vm ]; then
+        saved_profile=vm
+        saved_from="install.sh's profile"
+    fi
+fi
+
+# Options given on the command line win; the rest come from the saved ones.
+source="command line"
+if [ -z "$profile" ]; then
+    profile=$saved_profile
+    source=${saved_from:-default}
+    [ -n "$lock_timeout" ] || lock_timeout=$saved_lock_timeout
+fi
+custom_lock_timeout=$lock_timeout
+case "${profile:-desktop}" in
+    desktop|default) profile=desktop; : "${lock_timeout:=40}" ;;
     vm) : "${lock_timeout:=0}" ;;
     *) usage ;;
 esac
@@ -57,6 +88,15 @@ case "$what" in
     settings|shortcuts|all) ;;
     *) usage ;;
 esac
+
+if [ "$lock_timeout" = 0 ]; then
+    echo "Profile: $profile, no auto lock ($source)." >&2
+else
+    echo "Profile: $profile, lock after $lock_timeout min ($source)." >&2
+fi
+if [ "$source" = "command line" ] && [ -n "$saved_profile" ] && [ "$saved_profile" != "$profile" ]; then
+    echo "Note: this is not the profile $saved_from ($saved_profile)." >&2
+fi
 
 T=$(printf '\t')
 unset_value='<unset>'
@@ -375,6 +415,11 @@ if [ "$mode" = check ]; then
     [ "$ndiff" = 0 ] && exit 0
     echo "$ndiff difference(s)" >&2
     exit 1
+fi
+
+if [ -n "$state_file" ]; then
+    mkdir -p "${state_file%/*}" &&
+        printf 'profile=%s\nlock_timeout=%s\n' "$profile" "$custom_lock_timeout" > "$state_file"
 fi
 
 if pgrep -u "$(id -u)" -x kwin_wayland > /dev/null; then
