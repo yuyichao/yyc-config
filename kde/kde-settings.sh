@@ -244,6 +244,8 @@ settings() {
     kset kdeglobals SingleClick false KDE
     kset kdeglobals Size 32 PanelIcons
     kset kaccessrc SystemBell false Bell
+    # Profile installed by konsole/install.sh
+    kset konsolerc DefaultProfile Shell.profile 'Desktop Entry'
 }
 
 shortcuts() {
