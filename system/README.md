@@ -1,0 +1,174 @@
+# System configuration
+
+Not automated. `etc/` mirrors `/etc`; install a file with
+`install -Dm644 etc/<path> /etc/<path>` (as root, from this directory) and run the
+step listed with it. `vm/etc/` holds the variants for a VM. Compare an installed
+file with `diff etc/<path> /etc/<path>`.
+
+Prefer drop-in files (`*.d/`) over editing files owned by a package, so that package
+updates don't leave `.pacnew` files to merge.
+
+## Files
+
+### keyd: `etc/keyd/yyc.conf` (all machines)
+
+Ctrl+Q/E/B/F/P/N/D act as Home/End/Left/Right/Up/Down/Delete. Caps Lock is Esc
+on tap; held together with Ctrl (the `origin` layer) it sends the original
+Ctrl+key.
+
+```sh
+install -Dm644 etc/keyd/yyc.conf /etc/keyd/yyc.conf
+systemctl enable --now keyd
+keyd reload   # after changing the file
+journalctl -u keyd -b | grep -A1 CONFIG   # should show no WARNING
+```
+
+In a VM whose host doesn't pass Caps Lock through (Parallels: remap Caps Lock to
+Esc on the host), use `vm/etc/keyd/yyc.conf` instead. It also treats Esc like
+Caps Lock.
+
+### rr/gdb: `etc/sysctl.d/10-rr.conf` (machines where rr can run)
+
+`kernel.perf_event_paranoid = 1`, `kernel.yama.ptrace_scope = 0`. Skip on VMs
+without performance counters. Also install it on hardware rr doesn't support yet
+if the goal is to work on that support.
+
+```sh
+install -Dm644 etc/sysctl.d/10-rr.conf /etc/sysctl.d/10-rr.conf
+sysctl --system
+```
+
+### zswap: `etc/tmpfiles.d/zswap.conf` (all machines whose kernel doesn't default to it)
+
+```sh
+grep -H . /sys/module/zswap/parameters/{enabled,compressor}   # want Y / zstd
+install -Dm644 etc/tmpfiles.d/zswap.conf /etc/tmpfiles.d/zswap.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/zswap.conf
+```
+
+### Samba: `etc/samba/smb.conf` (all machines)
+
+Standalone server; LAN and Tailscale clients allowed; user shares (Dolphin's
+"Share" tab) for the user's group.
+
+```sh
+pacman -S --needed samba
+install -Dm644 etc/samba/smb.conf /etc/samba/smb.conf
+install -dm1770 -o root -g yuyichao /var/lib/samba/usershares
+testparm -s >/dev/null
+systemctl enable --now smb nmb
+smbpasswd -a yuyichao   # only for password (non-guest) access
+```
+
+### sudo: `etc/sudoers.d/wheel` (all machines)
+
+```sh
+visudo -cf etc/sudoers.d/wheel && install -Dm440 etc/sudoers.d/wheel /etc/sudoers.d/wheel
+```
+
+### makepkg: `etc/makepkg.conf.d/packager.conf` (optional)
+
+Sets `PACKAGER` for locally built packages.
+
+```sh
+install -Dm644 etc/makepkg.conf.d/packager.conf /etc/makepkg.conf.d/packager.conf
+```
+
+### NetworkManager with iwd: `etc/NetworkManager/conf.d/wifi_backend.conf` (optional)
+
+Used on yyc-mba. Needs `iwd` installed and `iwd.service` enabled.
+
+```sh
+install -Dm644 etc/NetworkManager/conf.d/wifi_backend.conf /etc/NetworkManager/conf.d/wifi_backend.conf
+systemctl restart NetworkManager
+```
+
+### SDDM scaling: `etc/sddm.conf.d/dpi.conf` (per machine)
+
+Edit `-dpi` to 96 × the display scale (2 → 192, 1.5 → 144) before installing.
+
+```sh
+install -Dm644 etc/sddm.conf.d/dpi.conf /etc/sddm.conf.d/dpi.conf
+```
+
+## Steps without a file
+
+### pacman
+
+Edit `/etc/pacman.conf` (it is owned by pacman, so merge its `.pacnew`s later):
+
+- Uncomment `Color`; `ParallelDownloads = 5`.
+- Add the archlinuxcn repo before `[core]`:
+
+  ```ini
+  [archlinuxcn]
+  Server = https://repo.archlinuxcn.org/$arch
+  ```
+
+Then install the keyrings: `pacman -Sy archlinuxcn-keyring`, plus
+`archlinuxarm-keyring` on aarch64 (the `[alarm]` repos).
+
+### Locale, time, hostname
+
+```sh
+sed -i -E 's/^#(en_US.UTF-8|zh_CN.UTF-8) /\1 /' /etc/locale.gen && locale-gen
+localectl set-locale LANG=en_US.UTF-8   # or zh_CN.UTF-8
+timedatectl set-timezone America/New_York
+timedatectl set-ntp true                # real machines; a Parallels VM uses the host clock
+hostnamectl set-hostname <tailscale-name>
+```
+
+### Account
+
+```sh
+useradd -m -U -G wheel,uucp -s /usr/bin/zsh yuyichao
+passwd yuyichao
+chfn -f 'Yichao Yu' yuyichao
+gpasswd -a yuyichao wireshark           # after installing wireshark-qt
+# optional: vboxusers (VirtualBox), docker
+```
+
+Other device groups (`video`, `audio`, `storage`, `lp`, ...) aren't needed: logind
+gives the logged-in user access to those devices.
+
+### Network and DNS
+
+NetworkManager on real machines; systemd-networkd in a VM whose network the host
+manages. Either way, systemd-resolved in stub mode. Change `/etc/resolv.conf` only
+while tailscaled is stopped, since it remembers and restores the file it found:
+
+```sh
+systemctl stop tailscaled
+systemctl enable --now systemd-resolved
+ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+systemctl start tailscaled
+resolvectl status          # tailscale0: 100.100.100.100 and the ts.net search domain
+rm -f /etc/resolv.pre-tailscale-backup.conf
+```
+
+### Services
+
+```sh
+systemctl enable --now sshd sddm cups.socket postfix tailscaled keyd et docker
+systemctl enable --now bluetooth                # not in a VM
+systemctl enable --now NetworkManager           # or systemd-networkd in a VM
+systemctl enable --now systemd-timesyncd        # not in a Parallels VM
+systemctl enable --now rustdesk                 # rustdesk (x86_64) or rustdesk-drm (aarch64)
+systemctl enable --now tlp tlp-pd               # laptops using TLP (tlp + tlp-pd packages)
+systemctl --user enable --now ssh-agent.socket  # as the user; see ../environment/
+```
+
+`smb`/`nmb` and `systemd-resolved` are above. Laptops not using TLP have no power
+daemon for now (power-profiles-daemon conflicts with tlp-pd).
+
+### RustDesk
+
+Settings → Security: enable direct IP access, set a permanent password, and set
+the IP whitelist to the Tailscale range `100.64.0.0/10`. The password is stored
+in its config files, so they aren't kept here.
+
+## Not kept
+
+fstab, crypttab, boot loader entries, kernel command line, mkinitcpio: UUIDs and
+hardware differ per machine. Credentials (e.g. CIFS `credentials=` files) never go
+in this repo.
