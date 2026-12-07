@@ -6,3 +6,4 @@
 *.orig
 *.rej
 /build/
+__pycache__/
