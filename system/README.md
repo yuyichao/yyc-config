@@ -182,9 +182,11 @@ Settings → Security: enable direct IP access, set a permanent password, and se
 the IP whitelist to the Tailscale range `100.64.0.0/10`. The password is stored
 in its config files, so they aren't kept here.
 
-Change these in the GUI, not in the files. The service (`rustdesk --service`, as
-root) keeps its own copy in `/root/.config/rustdesk/RustDesk2.toml` and writes its
-settings back over an edited `~/.config/rustdesk/RustDesk2.toml` when it restarts.
+To edit the config file (`[options]` in `~/.config/rustdesk/RustDesk2.toml`, e.g.
+`whitelist = '100.64.0.0/10'`) instead, stop RustDesk first
+(`systemctl stop rustdesk`, and quit the GUI). Otherwise the running
+service (`rustdesk --service`, as root, with its own copy in
+`/root/.config/rustdesk/`) writes its settings back over the edit.
 
 ## Not kept
 
