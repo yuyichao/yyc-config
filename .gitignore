@@ -5,3 +5,4 @@
 *.swp
 *.orig
 *.rej
+/build/
