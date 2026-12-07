@@ -182,6 +182,10 @@ Settings → Security: enable direct IP access, set a permanent password, and se
 the IP whitelist to the Tailscale range `100.64.0.0/10`. The password is stored
 in its config files, so they aren't kept here.
 
+Change these in the GUI, not in the files. The service (`rustdesk --service`, as
+root) keeps its own copy in `/root/.config/rustdesk/RustDesk2.toml` and writes its
+settings back over an edited `~/.config/rustdesk/RustDesk2.toml` when it restarts.
+
 ## Not kept
 
 fstab, crypttab, boot loader entries, kernel command line, mkinitcpio: UUIDs and
