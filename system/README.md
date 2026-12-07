@@ -162,7 +162,9 @@ rm -f /etc/resolv.pre-tailscale-backup.conf
 ### Services
 
 ```sh
-systemctl enable --now sshd sddm cups.socket postfix tailscaled keyd et docker
+systemctl enable --now sshd sddm cups.socket postfix tailscaled keyd et
+systemctl enable --now docker.socket            # dockerd starts on first use;
+systemctl disable docker.service                # keep the service itself disabled
 systemctl enable --now bluetooth                # not in a VM
 systemctl enable --now NetworkManager           # or systemd-networkd in a VM
 systemctl enable --now systemd-timesyncd        # not in a Parallels VM
