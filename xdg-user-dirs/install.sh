@@ -1,10 +1,8 @@
 #!/bin/sh
 
-# The directories must exist when xdg-user-dirs-update runs at login,
-# otherwise it resets them to $HOME.
 link_home user-dirs.dirs .config/user-dirs.dirs
-if test "$profile" = vm; then
-    # Documents/Pictures are links to the host's shared folders, which may not
-    # be mounted yet at login. Don't let xdg-user-dirs-update reset them.
-    link_home user-dirs.conf .config/user-dirs.conf
-fi
+# Don't let xdg-user-dirs-update rewrite user-dirs.dirs at login. It resets
+# any directory that doesn't exist yet (e.g. links to SeaDrive or to a VM
+# host's shared folders mounted later) to $HOME. The directories have to be
+# created by hand instead.
+link_home user-dirs.conf .config/user-dirs.conf
