@@ -108,6 +108,19 @@ Edit `/etc/pacman.conf` (it is owned by pacman, so merge its `.pacnew`s later):
 Then install the keyrings: `pacman -Sy archlinuxcn-keyring`, plus
 `archlinuxarm-keyring` on aarch64 (the `[alarm]` repos).
 
+### Kernel upgrades without a reboot
+
+`kernel-modules-hook` (all machines) saves the running kernel's modules before a
+kernel upgrade and puts them back afterwards, so modules (e.g. `cifs`) still load
+until the next reboot. At boot, its cleanup service moves the module directories
+no package owns to `/usr/lib/modules/.old/`, which a tmpfiles rule empties after
+4 weeks.
+
+```sh
+pacman -S --needed kernel-modules-hook
+systemctl enable linux-modules-cleanup.service
+```
+
 ### Locale, time, hostname
 
 ```sh
