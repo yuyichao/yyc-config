@@ -299,6 +299,23 @@ settings() {
     # Share ~/Share into KRDC's RDP sessions
     kset krdcrc ShareMedia "$HOME/Share" RDP
 
+    ## Window rules
+    # BambuStudio: no KWin decoration on its normal windows. Same id as the rule
+    # first made in System Settings on the vm, so it isn't added twice there.
+    rule=a8e74372-82ed-4024-ad85-884d66ceb839
+    kset kwinrulesrc Description 'Application settings for BambuStudio' "$rule"
+    kset kwinrulesrc clientmachine localhost "$rule"
+    kset kwinrulesrc wmclass 'bambu-studio BambuStudio' "$rule"
+    kset kwinrulesrc wmclasscomplete true "$rule"
+    # 1: exact match
+    kset kwinrulesrc wmclassmatch 1 "$rule"
+    # 1: normal windows
+    kset kwinrulesrc types 1 "$rule"
+    kset kwinrulesrc decorationpolicy none "$rule"
+    # 3: apply initially
+    kset kwinrulesrc decorationpolicyrule 3 "$rule"
+    klistadd kwinrulesrc Order "$rule" General
+
     ## VM: keep Parallels Tools' clipboard helper (prlcp, a 1x1 window titled
     ## "Parallels Shared Clipboard") out of the task bar, pager and task switcher
     if [ "$profile" = vm ]; then
