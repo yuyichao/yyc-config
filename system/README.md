@@ -186,7 +186,7 @@ systemctl disable docker.service                # keep the service itself disabl
 systemctl enable --now bluetooth                # not in a VM
 systemctl enable --now NetworkManager           # or systemd-networkd in a VM
 systemctl enable --now systemd-timesyncd        # not in a Parallels VM
-systemctl enable --now rustdesk                 # rustdesk (x86_64) or rustdesk-drm (aarch64)
+systemctl enable --now rustdesk                 # from the rustdesk-drm package (archlinuxcn)
 systemctl enable --now tlp tlp-pd               # laptops using TLP (tlp + tlp-pd packages)
 systemctl --user enable --now ssh-agent.socket  # as the user; see ../environment/
 ```
