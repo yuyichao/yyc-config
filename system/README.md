@@ -83,12 +83,30 @@ install -Dm644 etc/NetworkManager/conf.d/wifi_backend.conf /etc/NetworkManager/c
 systemctl restart NetworkManager
 ```
 
-### SDDM scaling: `etc/sddm.conf.d/dpi.conf` (per machine)
+### SDDM X server: `etc/sddm.conf.d/dpi.conf` (per machine)
 
 Edit `-dpi` to 96 × the display scale (2 → 192, 1.5 → 144) before installing.
+`-s 0 -dpms` keeps the greeter from blanking and switching off the screen after
+10 minutes (X's default). Keep all X server arguments in this one file: another
+file setting `ServerArguments` would replace this line, not add to it. Takes
+effect the next time SDDM starts its X server (reboot, or after logging out).
 
 ```sh
 install -Dm644 etc/sddm.conf.d/dpi.conf /etc/sddm.conf.d/dpi.conf
+```
+
+### Lid on AC: `etc/systemd/logind.conf.d/lid.conf` (laptops)
+
+PowerDevil handles the lid only inside a Plasma session. With nobody logged in,
+logind's default suspends on lid close even on AC; this makes it ignore the lid
+on AC. On battery it still suspends, and a docked lid (external display) is
+still ignored.
+
+```sh
+install -Dm644 etc/systemd/logind.conf.d/lid.conf /etc/systemd/logind.conf.d/lid.conf
+systemctl reload systemd-logind
+busctl get-property org.freedesktop.login1 /org/freedesktop/login1 \
+  org.freedesktop.login1.Manager HandleLidSwitchExternalPower   # want s "ignore"
 ```
 
 ## Steps without a file
