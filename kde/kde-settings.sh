@@ -229,6 +229,16 @@ kremove() {
     printf '%s\n    want: removed\n' "$1"
 }
 
+# klistadd file key item group
+# Add `item` to the comma-separated list `key`, keeping the entries already there.
+klistadd() {
+    have=$(kreadconfig6 --file "$1" --group "$4" --key "$2")
+    case ",$have," in
+        *",$3,"*) return ;;
+    esac
+    kset "$1" "$2" "${have:+$have,}$3" "$4"
+}
+
 settings() {
     ## Workspace: 8 desktops in 2 rows, wrapping around
     kset kwinrc Number 8 Desktops
@@ -288,6 +298,22 @@ settings() {
     kset konsolerc DefaultProfile Shell.profile 'Desktop Entry'
     # Share ~/Share into KRDC's RDP sessions
     kset krdcrc ShareMedia "$HOME/Share" RDP
+
+    ## VM: keep Parallels Tools' clipboard helper (prlcp, a 1x1 window titled
+    ## "Parallels Shared Clipboard") out of the task bar, pager and task switcher
+    if [ "$profile" = vm ]; then
+        rule=parallels-clipboard
+        kset kwinrulesrc Description 'Hide Parallels Shared Clipboard' "$rule"
+        kset kwinrulesrc wmclass prlcp "$rule"
+        # 1: exact match
+        kset kwinrulesrc wmclassmatch 1 "$rule"
+        for p in skiptaskbar skippager skipswitcher; do
+            kset kwinrulesrc "$p" true "$rule"
+            # 2: force
+            kset kwinrulesrc "${p}rule" 2 "$rule"
+        done
+        klistadd kwinrulesrc Order "$rule" General
+    fi
 }
 
 shortcuts() {
