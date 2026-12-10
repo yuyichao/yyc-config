@@ -109,6 +109,24 @@ busctl get-property org.freedesktop.login1 /org/freedesktop/login1 \
   org.freedesktop.login1.Manager HandleLidSwitchExternalPower   # want s "ignore"
 ```
 
+### sshd passwords: `etc/ssh/sshd_config.d/50-password-tailscale.conf` (all machines)
+
+Password logins only over Tailscale (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and
+only for `yuyichao`; root, other accounts and any other address (LAN, or an
+`ssh -R` tunnel, which arrives from localhost) need a key. Add a user to the
+`User` list to allow them too. `100.64.0.0/10` is also the carrier-grade NAT range
+some ISPs use, so on a machine reachable from such a network the rule is looser
+than "Tailscale only".
+
+```sh
+install -Dm644 etc/ssh/sshd_config.d/50-password-tailscale.conf /etc/ssh/sshd_config.d/50-password-tailscale.conf
+sshd -t
+for a in yuyichao@100.100.1.1 root@100.100.1.1 yuyichao@127.0.0.1; do
+  sshd -T -C user=${a%@*},host=x,addr=${a#*@} | grep -i '^passwordauthentication'
+done   # want yes, no, no
+systemctl reload sshd
+```
+
 ## Steps without a file
 
 ### pacman
