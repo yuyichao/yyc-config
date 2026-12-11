@@ -182,6 +182,12 @@ Then, from this directory:
 pacman -Syu
 ```
 
+If `pacman -Sy` ran after adding `[yyc]` but before `yyc-install-keyring`, the
+downloaded `yyc.db` can't be verified, and pacman refuses every transaction until
+it's gone. The script then removes `yyc.db` and `yyc.db.sig` from the sync directory
+and retries the install once. If pacman first offers to import the database key, `n`
+skips a keyserver lookup that would fail anyway.
+
 `./yyc-install-keyring --check FILE` verifies a downloaded `yyc-keyring` package and
 its `.sig` without installing it.
 

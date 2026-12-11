@@ -107,4 +107,14 @@ echo ":: verifying signature against pacman's keyring"
 verify "$pkg"
 
 # pacman verifies the detached signature next to the file again
+pacman -U "$pkg" && exit 0
+
+# A yyc.db from a `pacman -Sy` before this script is signed by a key pacman
+# doesn't have yet, and pacman refuses any transaction while it's there.
+# Drop it (the next -Sy downloads it again) and retry once.
+sync=$(pacman-conf DBPath)
+sync=${sync%/}/sync
+[[ -e $sync/yyc.db || -e $sync/yyc.db.sig ]] || exit 1
+echo ":: pacman failed; removing $sync/yyc.db{,.sig} (can't be verified before $PKGNAME is installed) and retrying"
+rm -f "$sync/yyc.db" "$sync/yyc.db.sig"
 pacman -U "$pkg"
