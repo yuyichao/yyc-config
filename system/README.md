@@ -159,32 +159,27 @@ and that pacman's keyring trusts it, and installs it. Later keyring updates come
 `pacman -Syu`. The server side (repo server, build servers, `yyc-keyring` itself)
 lives in the yyc-repo repository.
 
-Add to the end of `/etc/pacman.conf`:
+Add to the end of `/etc/pacman.conf`, in an editor so the token stays out of the
+shell history:
 
 ```ini
 [yyc]
-SigLevel = Required
-Include = /etc/pacman.d/yyc-mirror
+Server = https://<hostname>:<TOKEN>@repos.yuyichao.com/yyc/os/$arch
 ```
 
-`/etc/pacman.d/yyc-mirror` holds the token, so it isn't world-readable. It is
-`root:wheel 0640`, not `0600`: pacman reads every `Include` for every command, so an
-unreadable file breaks `pacman -Q`, `pacman-conf`, paru and `checkupdates` for your
-user. Create it empty and paste the token in an editor, which keeps it out of the
-shell history:
-
-```sh
-install -m640 -o root -g wheel /dev/null /etc/pacman.d/yyc-mirror
-$EDITOR /etc/pacman.d/yyc-mirror
-# Server = https://<hostname>:<TOKEN>@repos.yuyichao.com/yyc/os/$arch
-```
+`pacman.conf` is world-readable, so every local user can read the token. That's fine
+on single-user machines, and the token only gives read access to the repo. On a
+machine with other users, put the `Server =` line in a separate file such as
+`/etc/pacman.d/yyc-mirror` and use `Include = /etc/pacman.d/yyc-mirror` instead.
+Make that file `root:wheel 0640`, not `0600`: pacman reads every `Include` for every
+command, so an unreadable file breaks `pacman -Q`, `pacman-conf`, paru and
+`checkupdates` for users who can't read it.
 
 Then, from this directory:
 
 ```sh
 ./yyc-install-keyring       # as root; never prints the token
 pacman -Syu
-pacman -Sl yyc              # as your user: lists the repo, so yyc-mirror is readable
 ```
 
 `./yyc-install-keyring --check FILE` verifies a downloaded `yyc-keyring` package and
