@@ -1,0 +1,110 @@
+#!/bin/bash
+# Bootstrap the yyc repository on a pacman client: download yyc-keyring,
+# check that it is signed by the expected owner key *and* that pacman's
+# keyring trusts that key (via archlinuxcn-keyring), then install it.
+#
+# Usage:
+#   yyc-install-keyring [BASE_URL]      download, verify, install (as root)
+#   yyc-install-keyring --check PKGFILE verify PKGFILE + PKGFILE.sig only
+#
+# BASE_URL defaults to the first Server of [yyc] in pacman.conf (as
+# expanded by pacman-conf), e.g.
+#   https://<client>:<TOKEN>@repos.yuyichao.com/yyc/os/x86_64
+# The server keeps a fixed-name link yyc-keyring.pkg.tar.zst + .sig there; any
+# other PKGEXT makepkg can produce (.pkg.tar.{xz,gz,bz2,lzo,lrz,lz4,lz,Z} or
+# plain .pkg.tar) works too.
+#
+# Environment:
+#   YYC_KEYRING_SIGNER   expected signer fingerprint (primary key)
+#   PACMAN_GNUPG         pacman keyring dir (default /etc/pacman.d/gnupg)
+
+set -euo pipefail
+
+: "${YYC_KEYRING_SIGNER:=D88390B2991F8242FABD2A3C07F45E2A1937DD32}"
+: "${PACMAN_GNUPG:=/etc/pacman.d/gnupg}"
+PKGNAME=yyc-keyring
+# every PKGEXT makepkg accepts (makepkg.conf(5)), most likely first
+PKGEXTS=(.pkg.tar.zst .pkg.tar.xz .pkg.tar.gz .pkg.tar.bz2 .pkg.tar.lzo
+         .pkg.tar.lrz .pkg.tar.lz4 .pkg.tar.lz .pkg.tar.Z .pkg.tar)
+
+die() { echo "error: $*" >&2; exit 1; }
+
+# verify PKGFILE (+ PKGFILE.sig): signed by the expected key, trusted by
+# pacman's keyring, and actually yyc-keyring
+verify() {
+  local pkg=$1 status primary info name ver
+  status=$(gpg --homedir "$PACMAN_GNUPG" --no-permission-warning --batch \
+               --status-fd 1 --verify "$pkg.sig" "$pkg" 2>/dev/null) \
+    || die "signature verification failed (not signed by a key in pacman's keyring?)"
+
+  # [GNUPG:] VALIDSIG <sig-fpr> <date> <ts> <exp> <ver> <res> <pk-algo> <hash> <class> <primary-fpr>
+  primary=$(awk '$2 == "VALIDSIG" { print $NF; exit }' <<< "$status")
+  [[ -n $primary ]] || die "no valid signature found"
+  if [[ ${primary^^} != "${YYC_KEYRING_SIGNER^^}" ]]; then
+    die "signed by $primary, expected $YYC_KEYRING_SIGNER"
+  fi
+  grep -qE '^\[GNUPG:\] TRUST_(FULLY|ULTIMATE)( |$)' <<< "$status" \
+    || die "signer $primary is not trusted in pacman's keyring (is archlinuxcn-keyring installed?)"
+
+  # .lrz needs lrzip installed for bsdtar to read it
+  info=$(bsdtar -xOf "$pkg" .PKGINFO) \
+    || die "cannot read .PKGINFO from ${pkg##*/} (decompressor missing?)"
+  name=$(sed -n 's/^pkgname = //p' <<< "$info")
+  ver=$(sed -n 's/^pkgver = //p' <<< "$info")
+  [[ $name == "$PKGNAME" ]] || die "package is '$name', not $PKGNAME"
+  echo ":: $PKGNAME $ver, signed by trusted key $primary"
+}
+
+for c in gpg bsdtar; do
+  command -v "$c" >/dev/null || die "$c not found"
+done
+[[ -f $PACMAN_GNUPG/pubring.gpg || -f $PACMAN_GNUPG/pubring.kbx ]] \
+  || die "pacman keyring not initialized (pacman-key --init && pacman-key --populate)"
+
+if [[ ${1-} == --check ]]; then
+  (( $# == 2 )) || die "usage: $0 --check PKGFILE"
+  [[ -f $2 && -f $2.sig ]] || die "need $2 and $2.sig"
+  verify "$2"
+  exit 0
+fi
+
+(( EUID == 0 )) || die "must be run as root"
+for c in curl pacman pacman-conf; do
+  command -v "$c" >/dev/null || die "$c not found"
+done
+
+base=${1:-}
+if [[ -z $base ]]; then
+  base=$(pacman-conf -r yyc Server 2>/dev/null | head -n1) || true
+  [[ -n $base ]] || die "no [yyc] Server in pacman.conf; pass the base URL as an argument"
+fi
+base=${base%/}
+[[ $base == https://* ]] || die "refusing to download over a non-https URL"
+# for messages: never print the token
+shown=$(sed -E 's#^(https://)[^@/]*@#\1***@#' <<< "$base")
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+fetch() { # NAME -> $tmp/NAME
+  # URL passed via a curl config on stdin so the token doesn't show up in `ps`
+  printf 'url = "%s/%s"\n' "$base" "$1" |
+    curl -fsS --proto '=https' --max-filesize 16M -o "$tmp/$1" -K - 2>/dev/null
+}
+
+echo ":: downloading $PKGNAME from $shown"
+pkg=
+for ext in "${PKGEXTS[@]}"; do
+  if fetch "$PKGNAME$ext"; then
+    pkg=$tmp/$PKGNAME$ext
+    break
+  fi
+done
+[[ -n $pkg ]] || die "cannot download $PKGNAME.pkg.tar* (wrong URL/token, or not published yet?)"
+fetch "${pkg##*/}.sig" || die "cannot download ${pkg##*/}.sig"
+
+echo ":: verifying signature against pacman's keyring"
+verify "$pkg"
+
+# pacman verifies the detached signature next to the file again
+pacman -U "$pkg"

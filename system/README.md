@@ -144,6 +144,52 @@ Edit `/etc/pacman.conf` (it is owned by pacman, so merge its `.pacnew`s later):
 Then install the keyrings: `pacman -Sy archlinuxcn-keyring`, plus
 `archlinuxarm-keyring` on aarch64 (the `[alarm]` repos).
 
+### Private repo `[yyc]` (all machines, after `[archlinuxcn]`)
+
+Packages that can't be redistributed, built by the yyc-repo builders and served from
+`repos.yuyichao.com` with one token per machine. The tokens are kept only in the
+Notion setup note, never in this repository. Make one on the repo server with
+`yyc-repo-admin add-client <hostname>`.
+
+Packages and the database are both signed. Their keys come in `yyc-keyring`, which is
+signed by the owner key `D88390B2991F8242FABD2A3C07F45E2A1937DD32`; pacman trusts that
+key through `archlinuxcn-keyring`. `yyc-install-keyring` downloads `yyc-keyring`
+with any package extension makepkg can produce, checks that it is signed by that key
+and that pacman's keyring trusts it, and installs it. Later keyring updates come with
+`pacman -Syu`. The server side (repo server, build servers, `yyc-keyring` itself)
+lives in the yyc-repo repository.
+
+Add to the end of `/etc/pacman.conf`:
+
+```ini
+[yyc]
+SigLevel = Required
+Include = /etc/pacman.d/yyc-mirror
+```
+
+`/etc/pacman.d/yyc-mirror` holds the token, so it isn't world-readable. It is
+`root:wheel 0640`, not `0600`: pacman reads every `Include` for every command, so an
+unreadable file breaks `pacman -Q`, `pacman-conf`, paru and `checkupdates` for your
+user. Create it empty and paste the token in an editor, which keeps it out of the
+shell history:
+
+```sh
+install -m640 -o root -g wheel /dev/null /etc/pacman.d/yyc-mirror
+$EDITOR /etc/pacman.d/yyc-mirror
+# Server = https://<hostname>:<TOKEN>@repos.yuyichao.com/yyc/os/$arch
+```
+
+Then, from this directory:
+
+```sh
+./yyc-install-keyring       # as root; never prints the token
+pacman -Syu
+pacman -Sl yyc              # as your user: lists the repo, so yyc-mirror is readable
+```
+
+`./yyc-install-keyring --check FILE` verifies a downloaded `yyc-keyring` package and
+its `.sig` without installing it.
+
 ### Kernel upgrades without a reboot
 
 `kernel-modules-hook` (all machines) saves the running kernel's modules before a
