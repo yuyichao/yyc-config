@@ -167,6 +167,10 @@ shell history:
 Server = https://<hostname>:<TOKEN>@repos.yuyichao.com/yyc/os/$arch
 ```
 
+This uses the global `SigLevel` (`Required DatabaseOptional` by default). A stricter
+one also works, globally or as `SigLevel = Required` in `[yyc]`: every package has a
+`.sig`, and `yyc.db` and `yyc.files` are signed by the database key in `yyc-keyring`.
+
 `pacman.conf` is world-readable, so every local user can read the token. That's fine
 on single-user machines, and the token only gives read access to the repo. On a
 machine with other users, put the `Server =` line in a separate file such as
